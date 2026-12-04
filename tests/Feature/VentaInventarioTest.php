@@ -5,13 +5,17 @@ use App\Models\User;
 use App\Models\Venta;
 use App\Models\VentaBot;
 
+beforeEach(function () {
+    $this->vendedor = User::factory()->create();
+});
+
 test('finishing a sale takes one piece per dn from the fullest warehouse first', function () {
     $item = InventarioItem::factory()->withStock(['EBS_MEX' => 2, 'EBS_GDL' => 5, 'EBS_MTY' => 0])->create(['sku' => 'N.HOX5DMN']);
-    $venta = Venta::factory()->status('Captura')->create();
+    $venta = Venta::factory()->for($this->vendedor)->status('Captura')->create();
     VentaBot::factory()->for($venta)->withDns(['4771110001', '4771110002', '4771110003'])->create(['sku' => 'N.HOX5DMN']);
     VentaBot::factory()->for($venta)->withDns(['4771110004', '4771110005', '4771110006'])->create(['sku' => 'N.HOX5DMN', 'posicion' => 1]);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->patch(route('ventas.status', $venta), ['status' => 'Terminado'])
         ->assertSessionHasNoErrors();
 
@@ -24,10 +28,10 @@ test('finishing a sale takes one piece per dn from the fullest warehouse first',
 
 test('a bot without dns still takes one piece', function () {
     $item = InventarioItem::factory()->withStock(['EBS_MEX' => 3])->create(['sku' => 'N.HOX5DMN']);
-    $venta = Venta::factory()->status('Captura')->create();
+    $venta = Venta::factory()->for($this->vendedor)->status('Captura')->create();
     VentaBot::factory()->for($venta)->create(['sku' => 'N.HOX5DMN']);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->patch(route('ventas.status', $venta), ['status' => 'Terminado']);
 
     expect($item->load('stocks')->stockEn('EBS_MEX'))->toBe(2);
@@ -35,10 +39,10 @@ test('a bot without dns still takes one piece', function () {
 
 test('missing pieces are noted but do not stop a sale from being finished', function () {
     $item = InventarioItem::factory()->withStock(['EBS_MEX' => 1])->create(['sku' => 'N.HOX5DMN']);
-    $venta = Venta::factory()->status('Captura')->create();
+    $venta = Venta::factory()->for($this->vendedor)->status('Captura')->create();
     VentaBot::factory()->for($venta)->withDns(['4771110001', '4771110002', '4771110003'])->create(['sku' => 'N.HOX5DMN']);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->patch(route('ventas.status', $venta), ['status' => 'Terminado'])
         ->assertSessionHasNoErrors();
 
@@ -49,9 +53,9 @@ test('missing pieces are noted but do not stop a sale from being finished', func
 
 test('moving a sale out of terminado gives its pieces back', function () {
     $item = InventarioItem::factory()->withStock(['EBS_MEX' => 2, 'EBS_GDL' => 5])->create(['sku' => 'N.HOX5DMN']);
-    $venta = Venta::factory()->status('Captura')->create();
+    $venta = Venta::factory()->for($this->vendedor)->status('Captura')->create();
     VentaBot::factory()->for($venta)->withDns(['4771110001', '4771110002'])->create(['sku' => 'N.HOX5DMN']);
-    $this->actingAs(User::factory()->create());
+    $this->actingAs($this->vendedor);
 
     $this->patch(route('ventas.status', $venta), ['status' => 'Terminado']);
     $this->patch(route('ventas.status', $venta), ['status' => 'Cancelada']);
@@ -65,9 +69,9 @@ test('moving a sale out of terminado gives its pieces back', function () {
 
 test('pieces taken before an excel import are not given back', function () {
     InventarioItem::factory()->withStock(['EBS_MEX' => 5])->create(['sku' => 'N.HOX5DMN']);
-    $venta = Venta::factory()->status('Captura')->create();
+    $venta = Venta::factory()->for($this->vendedor)->status('Captura')->create();
     VentaBot::factory()->for($venta)->withDns(['4771110001', '4771110002'])->create(['sku' => 'N.HOX5DMN']);
-    $this->actingAs(User::factory()->create());
+    $this->actingAs($this->vendedor);
 
     $this->patch(route('ventas.status', $venta), ['status' => 'Terminado']);
     InventarioItem::reemplazarCon([
@@ -81,10 +85,10 @@ test('pieces taken before an excel import are not given back', function () {
 
 test('changing between statuses that are not terminado does not touch the inventory', function () {
     $item = InventarioItem::factory()->withStock(['EBS_MEX' => 5])->create(['sku' => 'N.HOX5DMN']);
-    $venta = Venta::factory()->status('Captura')->create();
+    $venta = Venta::factory()->for($this->vendedor)->status('Captura')->create();
     VentaBot::factory()->for($venta)->withDns(['4771110001'])->create(['sku' => 'N.HOX5DMN']);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->patch(route('ventas.status', $venta), ['status' => 'Cancelada']);
 
     expect($item->load('stocks')->stockEn('EBS_MEX'))->toBe(5)

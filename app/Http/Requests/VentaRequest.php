@@ -145,7 +145,7 @@ class VentaRequest extends FormRequest
 
         $dns = collect($this->input('bots'))->flatMap(fn (array $bot) => $bot['dns'] ?? []);
 
-        $ocupados = Venta::dnsEnOtraVentaAbierta($dns, $this->ventaYaGuardada()?->id);
+        $ocupados = Venta::dnsEnOtraVentaAbierta($dns, $this->ventaYaGuardada()?->id, $this->user());
 
         foreach ($this->input('bots') as $i => $bot) {
             foreach ($bot['dns'] ?? [] as $k => $dn) {

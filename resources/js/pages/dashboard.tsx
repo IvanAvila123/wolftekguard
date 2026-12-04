@@ -24,7 +24,10 @@ import VentasScreen from '@/wolftek/screens/ventas-screen';
 import { useWolftek, type WolftekView } from '@/wolftek/use-wolftek';
 import { sx } from '@/wolftek/utils';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+
+/** How often the shared inventory is refreshed, so an Excel another user imported shows up without reloading. */
+const INVENTARIO_CADA_MS = 120_000;
 
 function DraftBanner({ v }: { v: WolftekView }) {
     return (
@@ -55,6 +58,22 @@ export default function Dashboard(props: WolftekProps) {
     const { connection } = v;
     const waiting = connection.pending.filter((item) => item.status === 'pendiente').length;
     const failed = connection.pending.length - waiting;
+
+    // Only the inventory props are asked for (keeping what is on screen); paused offline and while the tab is hidden.
+    useEffect(() => {
+        if (!connection.online) {
+            return;
+        }
+
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                // async: it never cancels a save the user is sending at that moment.
+                router.reload({ only: ['inventario', 'inventarioColumnas', 'ultimaImportacion', 'equiposUsados'], async: true });
+            }
+        }, INVENTARIO_CADA_MS);
+
+        return () => window.clearInterval(timer);
+    }, [connection.online]);
 
     return (
         <div className="wg">

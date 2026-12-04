@@ -7,13 +7,14 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
+    $this->vendedor = User::factory()->create();
     Storage::fake(VentaDocumento::DISK);
 });
 
 test('uploading a required document stores it privately and logs it', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->from(route('ventas.show', $venta))
         ->post(route('ventas.documentos.store', $venta), [
             'tipo' => 'ine',
@@ -31,11 +32,11 @@ test('uploading a required document stores it privately and logs it', function (
 });
 
 test('uploading a required document replaces the previous one', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
     Storage::disk(VentaDocumento::DISK)->put('expedientes/viejo.pdf', 'pdf');
     $venta->documentos()->create(['tipo' => 'ine', 'nombre' => 'VIEJO.pdf', 'path' => 'expedientes/viejo.pdf']);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->from(route('ventas.show', $venta))
         ->post(route('ventas.documentos.store', $venta), [
             'tipo' => 'ine',
@@ -47,9 +48,9 @@ test('uploading a required document replaces the previous one', function () {
 });
 
 test('several otros attachments can be uploaded at once', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->from(route('ventas.show', $venta))
         ->post(route('ventas.documentos.store', $venta), [
             'tipo' => 'otros',
@@ -62,9 +63,9 @@ test('several otros attachments can be uploaded at once', function () {
 });
 
 test('a required document accepts a single file', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->from(route('ventas.show', $venta))
         ->post(route('ventas.documentos.store', $venta), [
             'tipo' => 'curp',
@@ -76,9 +77,9 @@ test('a required document accepts a single file', function () {
 });
 
 test('an unknown document type is rejected', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->from(route('ventas.show', $venta))
         ->post(route('ventas.documentos.store', $venta), [
             'tipo' => 'pasaporte',
@@ -88,22 +89,22 @@ test('an unknown document type is rejected', function () {
 });
 
 test('an expediente file can be viewed by a signed in user only', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
     Storage::disk(VentaDocumento::DISK)->put('expedientes/ine.pdf', 'contenido');
     $documento = $venta->documentos()->create(['tipo' => 'ine', 'nombre' => 'INE.pdf', 'path' => 'expedientes/ine.pdf']);
 
     $this->get(route('ventas.documentos.show', [$venta, $documento]))->assertRedirect(route('login'));
 
-    $response = $this->actingAs(User::factory()->create())->get(route('ventas.documentos.show', [$venta, $documento]));
+    $response = $this->actingAs($this->vendedor)->get(route('ventas.documentos.show', [$venta, $documento]));
     $response->assertOk();
     expect($response->streamedContent())->toBe('contenido');
 });
 
 test('a document is only reachable through its own sale', function () {
     $documento = VentaDocumento::factory()->create(['path' => 'expedientes/x.pdf']);
-    $otraVenta = Venta::factory()->create();
+    $otraVenta = Venta::factory()->for($this->vendedor)->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->delete(route('ventas.documentos.destroy', [$otraVenta, $documento]))
         ->assertNotFound();
 
@@ -111,11 +112,11 @@ test('a document is only reachable through its own sale', function () {
 });
 
 test('removing a document deletes the file and logs it', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
     Storage::disk(VentaDocumento::DISK)->put('expedientes/oc.pdf', 'pdf');
     $documento = $venta->documentos()->create(['tipo' => 'oc', 'nombre' => 'OC.pdf', 'path' => 'expedientes/oc.pdf']);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->from(route('ventas.show', $venta))
         ->delete(route('ventas.documentos.destroy', [$venta, $documento]))
         ->assertRedirect(route('ventas.show', $venta));
@@ -126,9 +127,9 @@ test('removing a document deletes the file and logs it', function () {
 });
 
 test('a required document must be a pdf or a photo', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.documentos.store', $venta), [
             'tipo' => 'ine',
             'archivos' => [UploadedFile::fake()->create('INE.docx', 50, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')],
@@ -139,9 +140,9 @@ test('a required document must be a pdf or a photo', function () {
 });
 
 test('dangerous files are rejected even as otros attachments', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.documentos.store', $venta), [
             'tipo' => 'otros',
             'archivos' => [UploadedFile::fake()->create('programa.exe', 50, 'application/x-msdownload')],

@@ -8,6 +8,7 @@ use App\Http\Resources\VentaResource;
 use App\Models\InventarioImportacion;
 use App\Models\InventarioItem;
 use App\Models\Machote;
+use App\Models\User;
 use App\Models\Venta;
 use App\Models\VentaBot;
 use App\Models\VentaLinea;
@@ -33,7 +34,7 @@ class DashboardController extends Controller
     private const EQUIPOS_USADOS_MAX = 300;
 
     /**
-     * Show the WolftekGuard app with the sales of one month, the inventory and the machotes.
+     * Show the WolftekGuard app with the user's own sales of one month, the shared inventory and the machotes.
      *
      * Every screen route renders this same page; the front-end reads the URL to pick the screen.
      * The month comes from ?mes=YYYY-MM (this month when missing). A linked sale from another
@@ -42,8 +43,10 @@ class DashboardController extends Controller
     public function __invoke(Request $request, ?Venta $venta = null): Response
     {
         $inicio = $this->mesPedido($request);
+        $user = $request->user();
 
         $ventas = Venta::query()
+            ->whereBelongsTo($user)
             ->with(self::RELACIONES)
             ->delMes($inicio)
             ->orderByDesc('created_at')
@@ -57,15 +60,15 @@ class DashboardController extends Controller
         return Inertia::render('dashboard', [
             'periodo' => $inicio->format('Y-m'),
             'ventas' => VentaResource::collection($ventas)->resolve(),
-            'dnsAbiertos' => $this->dnsAbiertos(),
-            'clientes' => $this->clientes(),
+            'dnsAbiertos' => $this->dnsAbiertos($user),
+            'clientes' => $this->clientes($user),
             'inventario' => InventarioItemResource::collection(InventarioItem::with('stocks')->orderBy('id')->get())->resolve(),
             'inventarioColumnas' => InventarioItem::columnas(),
             'equiposUsados' => $this->equiposUsados(),
             'machotes' => MachoteResource::collection(Machote::orderBy('id')->get())->resolve(),
             'ultimaImportacion' => $this->ultimaImportacion(),
             // Only computed when the "Archivadas" dialog asks for it with a partial reload.
-            'archivadas' => Inertia::optional(fn () => $this->archivadas()),
+            'archivadas' => Inertia::optional(fn () => $this->archivadas($user)),
         ]);
     }
 
@@ -87,35 +90,42 @@ class DashboardController extends Controller
     }
 
     /**
-     * DNs used by open sales of any month, so the form can warn before a DN is sold twice.
+     * DNs used by open sales of any month and of any user, so the form can warn before a DN is
+     * sold twice. Another user's sale is not shown: neither its client nor a link to open it.
      *
-     * @return list<array{dn: string, id: int, cliente: string, status: string}>
+     * @return list<array{dn: string, id: int|null, cliente: string, status: string, propia: bool}>
      */
-    private function dnsAbiertos(): array
+    private function dnsAbiertos(User $user): array
     {
         return VentaLinea::query()
             ->enVentasAbiertas()
-            ->select('venta_lineas.dn', 'ventas.id', 'ventas.razon as cliente', 'ventas.status')
+            ->select('venta_lineas.dn', 'ventas.id', 'ventas.razon as cliente', 'ventas.status', 'ventas.user_id')
             ->toBase()
             ->get()
-            ->map(fn (object $linea) => [
-                'dn' => $linea->dn,
-                'id' => (int) $linea->id,
-                'cliente' => $linea->cliente,
-                'status' => $linea->status,
-            ])
+            ->map(function (object $linea) use ($user): array {
+                $propia = (int) $linea->user_id === $user->id;
+
+                return [
+                    'dn' => $linea->dn,
+                    'id' => $propia ? (int) $linea->id : null,
+                    'cliente' => $propia ? $linea->cliente : Venta::CLIENTE_DE_OTRO_USUARIO,
+                    'status' => $linea->status,
+                    'propia' => $propia,
+                ];
+            })
             ->all();
     }
 
     /**
-     * Known clients grouped by account, with the latest non-empty details of each one,
+     * The user's known clients grouped by account, with the latest non-empty details of each one,
      * so the new sale form can suggest them whatever month they were sold in.
      *
      * @return list<array{cuenta: string, idcte: string, razon: string, count: int, last: string, lastTipo: string, rfc: string, rl: string, domicilio: string, encargada: string, telefono: string, horario: string}>
      */
-    private function clientes(): array
+    private function clientes(User $user): array
     {
         return Venta::query()
+            ->whereBelongsTo($user)
             ->orderByDesc('fecha')
             ->orderByDesc('id')
             ->get(['id', 'cuenta', 'idcte', 'razon', 'tipo', 'fecha', 'rfc', 'rl', 'domicilio', 'encargada', 'telefono', 'horario'])
@@ -163,13 +173,14 @@ class DashboardController extends Controller
     }
 
     /**
-     * The most recently archived sales, for the dialog that restores them.
+     * The user's most recently archived sales, for the dialog that restores them.
      *
      * @return list<array{id: int, cliente: string, tipo: string, status: string, fecha: string, lineas: int, archivadaAt: string}>
      */
-    private function archivadas(): array
+    private function archivadas(User $user): array
     {
         return Venta::onlyTrashed()
+            ->whereBelongsTo($user)
             ->withCount('lineas')
             ->orderByDesc('deleted_at')
             ->orderByDesc('id')

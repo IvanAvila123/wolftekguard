@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\User;
 use App\Models\Venta;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -21,6 +22,8 @@ class VentaFactory extends Factory
         $tipo = fake()->randomElement(['RENOVACION', 'LINEA NUEVA', 'PORTABILIDAD', 'AUMENTO DE LINEAS']);
 
         return [
+            // Every sale belongs to the user who captured it.
+            'user_id' => User::factory(),
             'nombre' => $tipo.' - '.$razon,
             'razon' => $razon,
             'cuenta' => fake()->numerify('50#######'),

@@ -17,25 +17,26 @@ Route::middleware(['auth', 'throttle:app'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
 
     // Every screen of the app has its own URL so links can be shared and survive a reload.
+    // A sale only opens for the user who captured it (VentaPolicy).
     Route::get('ventas', DashboardController::class)->name('ventas.index');
     Route::get('ventas/nueva', DashboardController::class)->name('ventas.create');
-    Route::get('ventas/{venta}', DashboardController::class)->whereNumber('venta')->name('ventas.show');
-    Route::get('ventas/{venta}/editar', DashboardController::class)->whereNumber('venta')->name('ventas.edit');
-    Route::get('ventas/{venta}/creada', DashboardController::class)->whereNumber('venta')->name('ventas.created');
+    Route::get('ventas/{venta}', DashboardController::class)->whereNumber('venta')->can('view', 'venta')->name('ventas.show');
+    Route::get('ventas/{venta}/editar', DashboardController::class)->whereNumber('venta')->can('view', 'venta')->name('ventas.edit');
+    Route::get('ventas/{venta}/creada', DashboardController::class)->whereNumber('venta')->can('view', 'venta')->name('ventas.created');
     Route::get('inventario', DashboardController::class)->name('inventario');
     Route::get('machotes', DashboardController::class)->name('machotes');
 
     Route::post('ventas', [VentaController::class, 'store'])->name('ventas.store');
-    Route::put('ventas/{venta}', [VentaController::class, 'update'])->name('ventas.update');
-    Route::delete('ventas/{venta}', [VentaController::class, 'destroy'])->name('ventas.destroy');
-    Route::post('ventas/{venta}/restaurar', [VentaController::class, 'restore'])->withTrashed()->name('ventas.restore');
-    Route::patch('ventas/{venta}/status', VentaStatusController::class)->name('ventas.status');
-    Route::post('ventas/{venta}/notas', [VentaNotaController::class, 'store'])->name('ventas.notas.store');
+    Route::put('ventas/{venta}', [VentaController::class, 'update'])->can('update', 'venta')->name('ventas.update');
+    Route::delete('ventas/{venta}', [VentaController::class, 'destroy'])->can('update', 'venta')->name('ventas.destroy');
+    Route::post('ventas/{venta}/restaurar', [VentaController::class, 'restore'])->withTrashed()->can('update', 'venta')->name('ventas.restore');
+    Route::patch('ventas/{venta}/status', VentaStatusController::class)->can('update', 'venta')->name('ventas.status');
+    Route::post('ventas/{venta}/notas', [VentaNotaController::class, 'store'])->can('update', 'venta')->name('ventas.notas.store');
 
     Route::scopeBindings()->group(function () {
-        Route::post('ventas/{venta}/documentos', [VentaDocumentoController::class, 'store'])->name('ventas.documentos.store');
-        Route::get('ventas/{venta}/documentos/{documento}', [VentaDocumentoController::class, 'show'])->name('ventas.documentos.show');
-        Route::delete('ventas/{venta}/documentos/{documento}', [VentaDocumentoController::class, 'destroy'])->name('ventas.documentos.destroy');
+        Route::post('ventas/{venta}/documentos', [VentaDocumentoController::class, 'store'])->can('update', 'venta')->name('ventas.documentos.store');
+        Route::get('ventas/{venta}/documentos/{documento}', [VentaDocumentoController::class, 'show'])->can('view', 'venta')->name('ventas.documentos.show');
+        Route::delete('ventas/{venta}/documentos/{documento}', [VentaDocumentoController::class, 'destroy'])->can('update', 'venta')->name('ventas.documentos.destroy');
     });
 
     Route::get('inventario/plantilla', [InventarioImportController::class, 'plantilla'])->name('inventario.plantilla');

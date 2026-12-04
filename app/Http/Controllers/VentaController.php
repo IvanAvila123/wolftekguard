@@ -150,7 +150,7 @@ class VentaController extends Controller
         if ($venta->trashed()) {
             $abierta = ! in_array($venta->status, Venta::STATUSES_CERRADOS, true);
 
-            if ($abierta && $ocupado = $venta->dnOcupadoPorOtraVenta()) {
+            if ($abierta && $ocupado = $venta->dnOcupadoPorOtraVenta($request->user())) {
                 throw ValidationException::withMessages([
                     'venta' => "No se puede restaurar: el DN {$ocupado->dn} ya está en otra venta abierta: {$ocupado->razon} ({$ocupado->status}).",
                 ]);

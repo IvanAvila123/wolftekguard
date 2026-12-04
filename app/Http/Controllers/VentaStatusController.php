@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Models\Venta;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,7 @@ class VentaStatusController extends Controller
             }
 
             $this->asegurarQueNoCambio($venta, $validated['status_anterior'] ?? null);
-            $this->asegurarDnsLibres($venta, $validated['status']);
+            $this->asegurarDnsLibres($venta, $validated['status'], $request->user());
 
             $statusAnterior = $venta->status;
             $venta->status = $validated['status'];
@@ -64,7 +65,7 @@ class VentaStatusController extends Controller
      *
      * @throws ValidationException
      */
-    private function asegurarDnsLibres(Venta $venta, string $status): void
+    private function asegurarDnsLibres(Venta $venta, string $status, User $user): void
     {
         $reabre = in_array($venta->status, Venta::STATUSES_CERRADOS, true) && ! in_array($status, Venta::STATUSES_CERRADOS, true);
 
@@ -72,7 +73,7 @@ class VentaStatusController extends Controller
             return;
         }
 
-        $ocupado = $venta->dnOcupadoPorOtraVenta();
+        $ocupado = $venta->dnOcupadoPorOtraVenta($user);
 
         if ($ocupado) {
             throw ValidationException::withMessages([

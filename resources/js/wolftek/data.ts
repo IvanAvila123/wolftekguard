@@ -180,7 +180,8 @@ export type ServerSale = {
 export type UltimaImportacion = { at: string; usuario: string | null; archivo: string };
 
 /** A DN sold in a sale that is still open, from any month. */
-export type DnAbierto = { dn: string; id: number; cliente: string; status: string };
+/** An open sale's DN. Another user's sale comes with no id and its client hidden (propia: false). */
+export type DnAbierto = { dn: string; id: number | null; cliente: string; status: string; propia?: boolean };
 
 /** A client from past sales, with the latest details captured for its account. */
 export type ClienteConocido = {

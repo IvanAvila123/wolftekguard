@@ -323,16 +323,17 @@ function DnInput({ b }: { b: BotView }) {
                             <button
                                 key={ot.key}
                                 type="button"
+                                disabled={!ot.canOpen}
                                 onClick={(e) => {
                                     e.preventDefault();
                                     ot.open();
                                 }}
-                                className="h-ring"
+                                className={ot.canOpen ? 'h-ring' : undefined}
                                 style={sx(
-                                    'border:0;font:inherit;font-size:11px;cursor:pointer;display:flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-3);border-radius:999px;white-space:nowrap;background:var(--color-neutral-800);color:var(--color-neutral-100);box-shadow:inset 0 0 0 1px var(--color-neutral-700);',
+                                    `border:0;font:inherit;font-size:11px;cursor:${ot.canOpen ? 'pointer' : 'default'};display:flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-3);border-radius:999px;white-space:nowrap;background:var(--color-neutral-800);color:var(--color-neutral-100);box-shadow:inset 0 0 0 1px var(--color-neutral-700);`,
                                 )}
                             >
-                                <Icon name="arrow-square-out" />
+                                {ot.canOpen && <Icon name="arrow-square-out" />}
                                 {ot.label}
                             </button>
                         ))}

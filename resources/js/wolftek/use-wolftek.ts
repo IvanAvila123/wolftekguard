@@ -993,7 +993,8 @@ export function useWolftek({
         const con = segOn(b.costo);
         const sin = segOn(!b.costo);
         const otherDns = [...new Set(b.dns.filter((d) => dnOwners[d] && where[d].length === 1))];
-        const otherSales = [...new Map(otherDns.flatMap((d) => dnOwners[d]).map((o) => [o.id, o])).values()];
+        // Another user's sale has no id (it can't be opened): group those by status.
+        const otherSales = [...new Map(otherDns.flatMap((d) => dnOwners[d]).map((o) => [o.id ?? 'otro-' + o.status, o])).values()];
         const dupInBot = [...new Set(b.dns.filter((d) => where[d].length > 1))];
 
         return {
@@ -1034,7 +1035,16 @@ export function useWolftek({
                 ' en otra venta abierta: ' +
                 otherDns.map(fmtDn).join(', ') +
                 (formAbierta ? '. Quítalos o cierra esa venta para poder guardar.' : '. Revisa antes de guardar.'),
-            others: otherSales.map((o) => ({ key: o.id, label: nice(o.cliente) + ' · ' + o.status, open: () => abrirVenta(o.id) })),
+            others: otherSales.map((o) => {
+                const id = o.id;
+
+                return {
+                    key: id ?? 'otro-' + o.status,
+                    label: nice(o.cliente) + ' · ' + o.status,
+                    canOpen: id !== null,
+                    open: () => id !== null && abrirVenta(id),
+                };
+            }),
             hasDup: dupInBot.length > 0,
             dupMsg:
                 dupInBot.length +

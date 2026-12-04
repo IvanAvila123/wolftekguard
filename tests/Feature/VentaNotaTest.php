@@ -3,9 +3,13 @@
 use App\Models\User;
 use App\Models\Venta;
 
+beforeEach(function () {
+    $this->vendedor = User::factory()->create();
+});
+
 test('a note is added to a sale and logged', function () {
-    $user = User::factory()->create();
-    $venta = Venta::factory()->create();
+    $user = $this->vendedor;
+    $venta = Venta::factory()->for($this->vendedor)->create();
 
     $this->actingAs($user)
         ->from(route('ventas.show', $venta))
@@ -19,9 +23,9 @@ test('a note is added to a sale and logged', function () {
 });
 
 test('an empty note is rejected', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->from(route('ventas.show', $venta))
         ->post(route('ventas.notas.store', $venta), ['texto' => ''])
         ->assertSessionHasErrors('texto');

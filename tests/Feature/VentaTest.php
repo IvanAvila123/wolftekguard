@@ -64,6 +64,7 @@ function ventaPayload(array $overrides = []): array
 }
 
 beforeEach(function () {
+    $this->vendedor = User::factory()->create();
     InventarioItem::factory()->create(['sku' => 'N.HOX5DMN']);
     InventarioItem::factory()->create(['sku' => 'N.IP17256GL']);
 });
@@ -76,7 +77,7 @@ test('guests cannot create sales', function () {
 
 test('a sale is created with its bots, dn lines and expediente', function () {
     Storage::fake(VentaDocumento::DISK);
-    $user = User::factory()->create();
+    $user = $this->vendedor;
 
     $this->actingAs($user)
         ->post(route('ventas.store'), ventaPayload([
@@ -111,7 +112,7 @@ test('a sale needs at least one dn', function () {
     $payload = ventaPayload();
     $payload['bots'] = [[...$payload['bots'][0], 'dns' => []]];
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.store'), $payload)
         ->assertSessionHasErrors(['bots' => 'Agrega al menos un DN.']);
 
@@ -122,7 +123,7 @@ test('a dn cannot repeat across bots', function () {
     $payload = ventaPayload();
     $payload['bots'][1]['dns'] = ['4774961217'];
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.store'), $payload)
         ->assertSessionHasErrors('bots.1.dns.0');
 
@@ -130,20 +131,20 @@ test('a dn cannot repeat across bots', function () {
 });
 
 test('a sale rejects malformed account fields', function () {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.store'), ventaPayload(['cuenta' => '1234', 'telefono' => '12', 'status' => 'Inventado']))
         ->assertSessionHasErrors(['cuenta', 'telefono', 'status']);
 });
 
 test('editing a sale replaces its bots and logs what changed', function () {
-    $venta = Venta::factory()->create(['acuerdo' => '11', 'status' => 'Captura', 'razon' => 'JUAN NOE PADILLA VEGA']);
+    $venta = Venta::factory()->for($this->vendedor)->create(['acuerdo' => '11', 'status' => 'Captura', 'razon' => 'JUAN NOE PADILLA VEGA']);
     VentaBot::factory()->for($venta)->withDns(['4774961217'])->create(['sku' => 'N.HOX5DMN']);
     VentaBot::factory()->for($venta)->withDns(['4773799237'])->create(['posicion' => 1]);
     VentaBot::factory()->for($venta)->withDns(['4791043744'])->create(['posicion' => 2]);
 
     $payload = ventaPayload(['acuerdo' => '40809174', 'status' => 'Reingreso']);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->put(route('ventas.update', $venta), $payload)
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('ventas.show', $venta));
@@ -163,12 +164,12 @@ test('editing a sale replaces its bots and logs what changed', function () {
 
 test('editing a sale can remove and add expediente files', function () {
     Storage::fake(VentaDocumento::DISK);
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
     VentaBot::factory()->for($venta)->withDns(['4774961217'])->create();
     Storage::disk(VentaDocumento::DISK)->put('expedientes/old.pdf', 'pdf');
     $old = $venta->documentos()->create(['tipo' => 'curp', 'nombre' => 'CURP.pdf', 'path' => 'expedientes/old.pdf']);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->put(route('ventas.update', $venta), ventaPayload([
             'documentos_quitar' => [$old->id],
             'documentos' => [['tipo' => 'sae', 'archivo' => UploadedFile::fake()->create('SAE.pdf')]],
@@ -182,10 +183,10 @@ test('editing a sale can remove and add expediente files', function () {
 
 test('the dashboard lists sales from the database for every user', function () {
     $this->travelTo(Carbon::parse('2026-10-20 12:00'));
-    $venta = Venta::factory()->create(['razon' => 'GRUPO INDUSTRIAL MEDINA SA DE CV', 'fecha' => '2026-10-09']);
+    $venta = Venta::factory()->for($this->vendedor)->create(['razon' => 'GRUPO INDUSTRIAL MEDINA SA DE CV', 'fecha' => '2026-10-09']);
     VentaBot::factory()->for($venta)->withDns(['4774961217', '4773792717'])->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->get(route('dashboard'))
         ->assertInertia(fn ($page) => $page
             ->component('dashboard')
@@ -199,7 +200,7 @@ test('the dashboard lists sales from the database for every user', function () {
 });
 
 test('resending the same sale does not create it twice', function () {
-    $user = User::factory()->create();
+    $user = $this->vendedor;
     $payload = ventaPayload(['client_uuid' => '9b1f6a3e-4c2d-4e8a-9f5b-2d7c8e1a0b34']);
 
     $this->actingAs($user)->post(route('ventas.store'), $payload)->assertSessionHasNoErrors();
@@ -214,7 +215,7 @@ test('resending the same sale does not create it twice', function () {
 });
 
 test('a sale sent from the offline outbox gets json validation errors', function () {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->postJson(route('ventas.store'), ventaPayload(['cuenta' => '123']))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('cuenta');
@@ -223,7 +224,7 @@ test('a sale sent from the offline outbox gets json validation errors', function
 test('a sale captured at night mexico keeps that day as its date', function () {
     $this->travelTo(Carbon::parse('2026-10-09 23:30', 'America/Mexico_City'));
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.store'), ventaPayload())
         ->assertSessionHasNoErrors();
 
@@ -231,7 +232,7 @@ test('a sale captured at night mexico keeps that day as its date', function () {
 });
 
 test('a new sale rejects dangerous expediente files', function () {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.store'), ventaPayload([
             'documentos' => [
                 ['tipo' => 'ine', 'archivo' => UploadedFile::fake()->create('script.php', 1, 'text/x-php')],
@@ -243,10 +244,10 @@ test('a new sale rejects dangerous expediente files', function () {
 });
 
 test('a dn already in another open sale cannot be sold again', function () {
-    $abierta = Venta::factory()->status('Captura')->create(['razon' => 'TACOS EL GÜERO']);
+    $abierta = Venta::factory()->for($this->vendedor)->status('Captura')->create(['razon' => 'TACOS EL GÜERO']);
     VentaBot::factory()->for($abierta)->withDns(['4774961217'])->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.store'), ventaPayload())
         ->assertSessionHasErrors(['bots.0.dns.0' => 'El DN 4774961217 ya está en otra venta abierta: TACOS EL GÜERO (Captura).']);
 
@@ -254,10 +255,10 @@ test('a dn already in another open sale cannot be sold again', function () {
 });
 
 test('a dn from a closed sale can be sold again', function (string $status) {
-    $cerrada = Venta::factory()->status($status)->create();
+    $cerrada = Venta::factory()->for($this->vendedor)->status($status)->create();
     VentaBot::factory()->for($cerrada)->withDns(['4774961217'])->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.store'), ventaPayload())
         ->assertSessionHasNoErrors();
 
@@ -265,10 +266,10 @@ test('a dn from a closed sale can be sold again', function (string $status) {
 })->with(Venta::STATUSES_CERRADOS);
 
 test('a sale saved as closed does not check its dns against open sales', function () {
-    $abierta = Venta::factory()->status('Captura')->create();
+    $abierta = Venta::factory()->for($this->vendedor)->status('Captura')->create();
     VentaBot::factory()->for($abierta)->withDns(['4774961217'])->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.store'), ventaPayload(['status' => 'Cancelada']))
         ->assertSessionHasNoErrors();
 });
@@ -277,7 +278,7 @@ test('the equipment sku must be in the inventory', function () {
     $payload = ventaPayload();
     $payload['bots'][1]['sku'] = 'N.NOEXISTE';
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.store'), $payload)
         ->assertSessionHasErrors(['bots.1.sku' => 'El equipo N.NOEXISTE no está en el inventario.']);
 
@@ -289,7 +290,7 @@ test('equipment typed by hand is saved without a sku', function () {
     $payload['bots'][1]['equipo'] = 'MOTOROLA EDGE 60 AZUL';
     $payload['bots'][1]['sku'] = '';
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.store'), $payload)
         ->assertSessionHasNoErrors();
 
@@ -302,7 +303,7 @@ test('a bot needs an inventory sku or equipment typed by hand', function () {
     $payload['bots'][1]['equipo'] = '';
     $payload['bots'][1]['sku'] = '';
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->post(route('ventas.store'), $payload)
         ->assertSessionHasErrors(['bots.1.equipo' => 'Elige un equipo del inventario o escríbelo a mano.']);
 
@@ -312,11 +313,11 @@ test('a bot needs an inventory sku or equipment typed by hand', function () {
 test('finishing a sale takes no pieces for equipment typed by hand', function () {
     $item = InventarioItem::firstWhere('sku', 'N.HOX5DMN');
     $item->stocks()->create(['almacen' => 'EBS_MEX', 'cantidad' => 10]);
-    $venta = Venta::factory()->status('Captura')->create();
+    $venta = Venta::factory()->for($this->vendedor)->status('Captura')->create();
     $payload = ventaPayload(['status' => 'Terminado']);
     $payload['bots'][1]['sku'] = '';
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->put(route('ventas.update', $venta), $payload)
         ->assertSessionHasNoErrors();
 
@@ -325,12 +326,12 @@ test('finishing a sale takes no pieces for equipment typed by hand', function ()
 });
 
 test('editing a sale keeps a sku that a later import removed from the inventory', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
     VentaBot::factory()->for($venta)->withDns(['4774961217'])->create(['sku' => 'N.DESCONTINUADO']);
     $payload = ventaPayload();
     $payload['bots'][0]['sku'] = 'N.DESCONTINUADO';
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->put(route('ventas.update', $venta), $payload)
         ->assertSessionHasNoErrors();
 
@@ -340,10 +341,10 @@ test('editing a sale keeps a sku that a later import removed from the inventory'
 test('saving a sale as terminado from the form takes its pieces', function () {
     $item = InventarioItem::firstWhere('sku', 'N.HOX5DMN');
     $item->stocks()->create(['almacen' => 'EBS_MEX', 'cantidad' => 10]);
-    $venta = Venta::factory()->status('Captura')->create();
+    $venta = Venta::factory()->for($this->vendedor)->status('Captura')->create();
     VentaBot::factory()->for($venta)->withDns(['4774961217'])->create(['sku' => 'N.HOX5DMN']);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->put(route('ventas.update', $venta), ventaPayload(['status' => 'Terminado']))
         ->assertSessionHasNoErrors();
 
@@ -351,7 +352,7 @@ test('saving a sale as terminado from the form takes its pieces', function () {
 });
 
 test('resending a sale that was archived meanwhile does not create it again', function () {
-    $user = User::factory()->create();
+    $user = $this->vendedor;
     $payload = ventaPayload(['client_uuid' => '9b1f6a3e-4c2d-4e8a-9f5b-2d7c8e1a0b34']);
 
     $this->actingAs($user)->post(route('ventas.store'), $payload)->assertSessionHasNoErrors();
@@ -366,10 +367,10 @@ test('resending a sale that was archived meanwhile does not create it again', fu
 });
 
 test('saving an edit bumps the sale version', function () {
-    $venta = Venta::factory()->create(['version' => 3]);
+    $venta = Venta::factory()->for($this->vendedor)->create(['version' => 3]);
     VentaBot::factory()->for($venta)->withDns(['4774961217'])->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->put(route('ventas.update', $venta), ventaPayload(['version' => 3]))
         ->assertSessionHasNoErrors();
 
@@ -377,10 +378,10 @@ test('saving an edit bumps the sale version', function () {
 });
 
 test('an edit made on an older version of the sale does not overwrite it', function () {
-    $venta = Venta::factory()->create(['version' => 4, 'acuerdo' => '11', 'status' => 'Cancelada']);
+    $venta = Venta::factory()->for($this->vendedor)->create(['version' => 4, 'acuerdo' => '11', 'status' => 'Cancelada']);
     VentaBot::factory()->for($venta)->withDns(['4774961217'])->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->putJson(route('ventas.update', $venta), ventaPayload(['version' => 3, 'acuerdo' => '40809174']))
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['version' => 'Esta venta cambió mientras la editabas']);
@@ -391,10 +392,10 @@ test('an edit made on an older version of the sale does not overwrite it', funct
 });
 
 test('an edit queued before versions existed is still saved', function () {
-    $venta = Venta::factory()->create(['version' => 4]);
+    $venta = Venta::factory()->for($this->vendedor)->create(['version' => 4]);
     VentaBot::factory()->for($venta)->withDns(['4774961217'])->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->put(route('ventas.update', $venta), ventaPayload())
         ->assertSessionHasNoErrors();
 
@@ -402,13 +403,13 @@ test('an edit queued before versions existed is still saved', function () {
 });
 
 test('the dashboard suggests equipment from past sales, most recently sold first', function () {
-    $venta = Venta::factory()->create();
+    $venta = Venta::factory()->for($this->vendedor)->create();
     VentaBot::factory()->for($venta)->create(['equipo' => 'MOTOROLA EDGE 60', 'sku' => '']);
     VentaBot::factory()->for($venta)->create(['equipo' => 'HONOR X5D MIDNIGTH BLACK ATT', 'sku' => 'N.HOX5DMN']);
     VentaBot::factory()->for($venta)->create(['equipo' => 'MOTOROLA EDGE 60', 'sku' => '']);
     VentaBot::factory()->for($venta)->create(['equipo' => '', 'sku' => 'N.IP17256GL']);
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($this->vendedor)
         ->get(route('ventas.create'))
         ->assertInertia(fn (Assert $page) => $page->where('equiposUsados', ['MOTOROLA EDGE 60', 'HONOR X5D MIDNIGTH BLACK ATT']));
 });

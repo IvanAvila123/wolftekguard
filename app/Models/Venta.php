@@ -43,6 +43,9 @@ class Venta extends Model
      */
     public const STATUSES_CERRADOS = ['Rechazada', 'Cancelada', 'Terminado'];
 
+    /** What a user sees instead of the client of another user's sale (for example in a DN conflict). */
+    public const CLIENTE_DE_OTRO_USUARIO = 'Venta de otro usuario';
+
     /** The status in which the equipment was delivered: its pieces leave the inventory. */
     public const STATUS_TERMINADO = 'Terminado';
 
@@ -188,19 +191,25 @@ class Venta extends Model
     }
 
     /**
-     * Which of the given DNs another open sale already has, keyed by DN with that sale's client and status.
+     * Which of the given DNs another open sale (of any user) already has, keyed by DN with that sale's
+     * client and status. When $viendo is given, another user's client is hidden from them.
      *
      * @param  iterable<string>  $dns
      * @return Collection<string, object{dn: string, razon: string, status: string}>
      */
-    public static function dnsEnOtraVentaAbierta(iterable $dns, ?int $exceptoVentaId = null): Collection
+    public static function dnsEnOtraVentaAbierta(iterable $dns, ?int $exceptoVentaId = null, ?User $viendo = null): Collection
     {
         return VentaLinea::query()
             ->enVentasAbiertas()
             ->whereIn('venta_lineas.dn', collect($dns)->all())
             ->when($exceptoVentaId, fn (Builder $query, int $id) => $query->where('ventas.id', '!=', $id))
             ->toBase()
-            ->get(['venta_lineas.dn', 'ventas.razon', 'ventas.status'])
+            ->get(['venta_lineas.dn', 'ventas.razon', 'ventas.status', 'ventas.user_id'])
+            ->each(function (object $linea) use ($viendo): void {
+                if ($viendo && (int) $linea->user_id !== $viendo->id) {
+                    $linea->razon = self::CLIENTE_DE_OTRO_USUARIO;
+                }
+            })
             ->keyBy('dn');
     }
 
@@ -225,9 +234,9 @@ class Venta extends Model
      *
      * @return object{dn: string, razon: string, status: string}|null
      */
-    public function dnOcupadoPorOtraVenta(): ?object
+    public function dnOcupadoPorOtraVenta(?User $viendo = null): ?object
     {
-        return self::dnsEnOtraVentaAbierta($this->lineas()->pluck('dn'), $this->id)->first();
+        return self::dnsEnOtraVentaAbierta($this->lineas()->pluck('dn'), $this->id, $viendo)->first();
     }
 
     /**
