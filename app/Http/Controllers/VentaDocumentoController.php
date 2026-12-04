@@ -31,13 +31,19 @@ class VentaDocumentoController extends Controller
     }
 
     /**
-     * Show an expediente file inline.
+     * Show an expediente file inline, or save it to the device with ?descargar=1.
      */
-    public function show(Venta $venta, VentaDocumento $documento): StreamedResponse
+    public function show(Request $request, Venta $venta, VentaDocumento $documento): StreamedResponse
     {
-        abort_unless($documento->path && Storage::disk(VentaDocumento::DISK)->exists($documento->path), 404);
+        $disk = Storage::disk(VentaDocumento::DISK);
 
-        return Storage::disk(VentaDocumento::DISK)->response($documento->path, $documento->nombre);
+        abort_unless($documento->path && $disk->exists($documento->path), 404);
+
+        if ($request->boolean('descargar')) {
+            return $disk->download($documento->path, $documento->nombre);
+        }
+
+        return $disk->response($documento->path, $documento->nombre);
     }
 
     /**

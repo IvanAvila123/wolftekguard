@@ -31,6 +31,7 @@ import {
     csvFor,
     docsFromServer,
     downloadFile,
+    downloadUrl,
     emptyForm,
     fillVars,
     fuzzyScore,
@@ -1417,6 +1418,7 @@ export function useWolftek({
 
     type SetDoc = (k: string, label: string, v: DocFile | DocFile[] | null, removing?: boolean) => void;
     const previewUnavailable = () => toast('La vista previa estará disponible cuando el archivo esté en el servidor');
+    const downloadUnavailable = () => toast('El archivo se podrá descargar cuando esté en el servidor');
     const fileObj = (file: File): DocFile => {
         let url = '';
 
@@ -1457,6 +1459,7 @@ export function useWolftek({
                     e.target.value = '';
                 },
                 view: () => (d && d.url ? window.open(d.url, '_blank') : previewUnavailable()),
+                download: () => (d && d.url ? downloadUrl(d.url, d.name) : downloadUnavailable()),
                 remove: () => setDoc(k, label, null),
             };
         });
@@ -1481,6 +1484,7 @@ export function useWolftek({
                 name: d.name,
                 sub: fmtSub(d),
                 view: () => (d.url ? window.open(d.url, '_blank') : previewUnavailable()),
+                download: () => (d.url ? downloadUrl(d.url, d.name) : downloadUnavailable()),
                 remove: () => {
                     const next = list.filter((_, j) => j !== i);
                     setDoc('otros', d.name, next.length ? next : null, true);

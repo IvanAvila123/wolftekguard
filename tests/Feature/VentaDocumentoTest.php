@@ -100,6 +100,21 @@ test('an expediente file can be viewed by a signed in user only', function () {
     expect($response->streamedContent())->toBe('contenido');
 });
 
+test('an expediente file can be downloaded with its original name', function () {
+    $venta = Venta::factory()->for($this->vendedor)->create();
+    Storage::disk(VentaDocumento::DISK)->put('expedientes/ine.pdf', 'contenido');
+    $documento = $venta->documentos()->create(['tipo' => 'ine', 'nombre' => 'INE_FRENTE.pdf', 'path' => 'expedientes/ine.pdf']);
+
+    $response = $this->actingAs($this->vendedor)->get(route('ventas.documentos.show', [$venta, $documento, 'descargar' => 1]));
+
+    $response->assertOk()->assertDownload('INE_FRENTE.pdf');
+    expect($response->streamedContent())->toBe('contenido');
+
+    $this->actingAs($this->vendedor)
+        ->get(route('ventas.documentos.show', [$venta, $documento]))
+        ->assertHeader('Content-Disposition', 'inline; filename=INE_FRENTE.pdf');
+});
+
 test('a document is only reachable through its own sale', function () {
     $documento = VentaDocumento::factory()->create(['path' => 'expedientes/x.pdf']);
     $otraVenta = Venta::factory()->for($this->vendedor)->create();

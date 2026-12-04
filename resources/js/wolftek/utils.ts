@@ -377,6 +377,17 @@ export function downloadFile(name: string, content: string, mime: string): void 
     }
 }
 
+/** Saves a file that already has a URL (an expediente document on the server, or one still waiting to upload). */
+export function downloadUrl(url: string, name: string): void {
+    const link = document.createElement('a');
+    // Server files are asked for as an attachment; a local blob downloads as is.
+    link.href = url.startsWith('blob:') ? url : url + (url.includes('?') ? '&' : '?') + 'descargar=1';
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+}
+
 export function priorityBars(prioridad: string): { h: string; bg: string }[] {
     const level = ({ Baja: 1, Media: 2, Alta: 3, Urgente: 4 } as Record<string, number>)[prioridad] || 0;
 

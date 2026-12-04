@@ -12,10 +12,11 @@ export type DocItem = {
     icon: string;
     onFile: (e: ChangeEvent<HTMLInputElement>) => void;
     view: () => void;
+    download: () => void;
     remove: () => void;
 };
 
-export type ExtraFile = { key: string; name: string; sub: string; view: () => void; remove: () => void };
+export type ExtraFile = { key: string; name: string; sub: string; view: () => void; download: () => void; remove: () => void };
 
 type DocListProps = {
     docs: DocItem[];
@@ -44,10 +45,11 @@ function UploadButton({
     );
 }
 
-function FileActions({ view, remove }: { view: () => void; remove: () => void }) {
+function FileActions({ view, download, remove }: { view: () => void; download: () => void; remove: () => void }) {
     return (
         <>
             <Button variant="ghost" iconOnly icon="eye" onClick={view} aria-label="Ver" />
+            <Button variant="ghost" iconOnly icon="download-simple" onClick={download} aria-label="Descargar" />
             <Button variant="ghost" iconOnly icon="trash" onClick={remove} aria-label="Quitar" />
         </>
     );
@@ -92,7 +94,7 @@ export function DocList({ docs, extras, onAddExtras }: DocListProps) {
                             {doc.sub}
                         </span>
                     </span>
-                    {doc.has && <FileActions view={doc.view} remove={doc.remove} />}
+                    {doc.has && <FileActions view={doc.view} download={doc.download} remove={doc.remove} />}
                     <UploadButton label={doc.has ? 'Cambiar' : 'Subir'} variant="secondary" accept="image/*,.pdf" onChange={doc.onFile} />
                 </div>
             ))}
@@ -122,7 +124,7 @@ export function DocList({ docs, extras, onAddExtras }: DocListProps) {
                             </span>
                             <span style={{ fontSize: 11, lineHeight: 1.4, color: 'var(--color-neutral-400)' }}>{file.sub}</span>
                         </span>
-                        <FileActions view={file.view} remove={file.remove} />
+                        <FileActions view={file.view} download={file.download} remove={file.remove} />
                     </div>
                 ))}
                 {extras.length === 0 && (
